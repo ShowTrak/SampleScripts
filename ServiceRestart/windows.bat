@@ -9,10 +9,12 @@ sc query "%SERVICE_NAME%" >nul 2>nul || (
 )
 
 net stop "%SERVICE_NAME%" /y >nul 2>nul
-REM Wait up to ~10 seconds for stop
+REM Wait up to ~10 seconds while it is still stopping. Not with "timeout":
+REM that needs a keyboard, which a script run by ShowTrak does not have, and
+REM gives up without waiting.
 for /l %%I in (1,1,10) do (
-  sc query "%SERVICE_NAME%" | findstr /i "STOPPED" >nul && goto :stopped
-  timeout /t 1 >nul
+  sc query "%SERVICE_NAME%" | findstr /i "STOP_PENDING" >nul || goto :stopped
+  ping -n 2 127.0.0.1 >nul
 )
 
 :stopped

@@ -14,7 +14,9 @@ if not exist "%APP_PATH%" (
 echo Restarting application: %PROCESS_NAME%
 rem Try to stop if running
  tasklist /fi "imagename eq %PROCESS_NAME%" | find /i "%PROCESS_NAME%" >nul && taskkill /f /im "%PROCESS_NAME%" >nul 2>nul
- timeout /t 1 >nul
+REM Wait a second for it to close. Not with "timeout": that needs a keyboard,
+REM which a script run by ShowTrak does not have, and gives up without waiting.
+ping -n 2 127.0.0.1 >nul
 
 REM Start-Process hands the application to Windows and comes straight back.
 REM An application started with "start" keeps this script's output open, and
