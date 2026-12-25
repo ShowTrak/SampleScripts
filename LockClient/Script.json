@@ -1,6 +1,6 @@
 {
   "Name": "Lock Client",
-  "Description": "Lock the current client session",
+  "Description": "Lock the client session. A Mac locks only if it asks for a password as soon as the display turns off (System Settings > Lock Screen).",
   "Colour": 0,
   "Weight": 40,
   "Confirmation": true,
