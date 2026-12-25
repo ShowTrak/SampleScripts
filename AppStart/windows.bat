@@ -11,6 +11,14 @@ if not exist "%APP_PATH%" (
 )
 
 echo Starting application: "%APP_PATH%"
-start "" "%APP_PATH%"
+REM Start-Process hands the application to Windows and comes straight back.
+REM An application started with "start" keeps this script's output open, and
+REM ShowTrak then waits for it until the script times out.
+powershell -NoProfile -Command "Start-Process -FilePath $env:APP_PATH"
+if errorlevel 1 (
+  echo Failed to start "%APP_PATH%".
+  exit /b 1
+)
+
 endlocal
 exit /b 0
