@@ -1,6 +1,6 @@
 {
   "Name": "Lock Client",
-  "Description": "Lock the client session. A Mac locks only if it asks for a password as soon as the display turns off (System Settings > Lock Screen).",
+  "Description": "Lock the client session. On a Mac the script fails if the Mac did not lock. If the lock command does not work there, it turns the display off, which locks a Mac only if it asks for a password as soon as the display turns off (System Settings > Lock Screen).",
   "Colour": 0,
   "Weight": 40,
   "Confirmation": true,

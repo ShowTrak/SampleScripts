@@ -27,7 +27,7 @@ Linux, and ShowTrak Server picks the right version for each computer.
 | [Check Internet Connectivity](CheckInternet) | Ping a public DNS server to verify connectivity |
 | [Clear Temp Files](ClearTemp) | Delete the current user's temporary files |
 | [Flush DNS Cache](FlushDNS) | Flush the local DNS resolver cache |
-| [Lock Client](LockClient) | Lock the screen. On a Mac it turns the display off, which locks the Mac only if it asks for a password as soon as the display turns off |
+| [Lock Client](LockClient) | Lock the screen. On a Mac the script checks that the Mac locked and fails if it did not |
 | [Open Website](OpenWebsite) | Open a website in the default browser |
 | [Restart Client](RestartClient) | Restart the computer |
 | [Resync System Time](ResyncTime) | Force time sync with configured NTP server(s) |
