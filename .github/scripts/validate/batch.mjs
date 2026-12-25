@@ -24,7 +24,7 @@ import { lineOf, startsWithBom } from './text.mjs';
 // counts anywhere outside quotes, and "for ... in ( ... )" has brackets of its
 // own. Variables are not expanded, so a bracket that arrives through %VAR% is
 // not seen. Every rule here was compared with cmd.exe on Windows 11; the cases
-// are in validate.test.mjs.
+// are in batch.cases.mjs.
 class BlockScanner {
   problems = [];
   open = []; // the line on which each block that is still open began
