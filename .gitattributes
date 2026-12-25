@@ -1,0 +1,11 @@
+# Line endings are part of these scripts: every ShowTrak Server downloads the
+# files from GitHub exactly as they are stored here.
+
+# Batch files need CR LF, and need it in the repository itself. "-text" makes
+# git store them untouched. Do not use "text eol=crlf": git would then store LF
+# and only write CR LF to disk, and Servers would download the LF version.
+*.bat -text
+*.cmd -text
+
+# Shell scripts need LF, also when checked out on Windows.
+*.sh text eol=lf
