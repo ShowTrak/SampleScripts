@@ -4,9 +4,11 @@
 
 import { lineOf, startsWithBom } from './text.mjs';
 
-// Finds the places where cmd.exe ends a ( ) block before the author meant it
-// to. cmd closes a block at the first closing bracket it meets, even in the
-// middle of the text of an echo:
+// Reads a batch file command by command. Mostly it finds the places where
+// cmd.exe ends a ( ) block before the author meant it to; it also finds the
+// one command that cannot work in a script the Client runs (see
+// timeoutCommand). cmd closes a block at the first closing bracket it meets,
+// even in the middle of the text of an echo:
 //
 //     if errorlevel 1 (
 //       echo Failed to stop the service (may require elevation).
@@ -301,11 +303,29 @@ class BlockScanner {
       this.forHeader();
       return this.insideForList ? undefined : this.command();
     }
+    this.timeoutCommand();
     return this.plainCommand();
+  }
+
+  // "timeout /t 5" is the usual way to wait in a batch file, and it cannot work
+  // here. The Client gives a script a pipe for its input, not a keyboard, and
+  // timeout then prints "ERROR: Input redirection is not supported, exiting the
+  // process immediately." and returns at once with error level 1, with or
+  // without /nobreak. Measured on Windows 11 (build 26200) in a script started
+  // the way the Client starts one: the line after "timeout /t 1" ran 10 ms
+  // later, and after "ping -n 2 127.0.0.1 >nul" 1.03 s later.
+  timeoutCommand() {
+    if (!/^(call[ \t]+)?timeout(\.exe)?($|[ \t(/])/i.test(this.line.slice(this.at))) return;
+    this.problems.push({
+      line: this.number,
+      message:
+        '"timeout" does not wait in a script that ShowTrak runs: without a keyboard it gives up at once with an error; wait with ping instead, one ping more than the seconds ("ping -n 6 127.0.0.1 >nul" waits 5 seconds)',
+    });
   }
 }
 
-// Returns [{ line, message }] for the text of a batch file.
+// Returns [{ line, message }] for the text of a batch file: the blocks that
+// end early, and each use of timeout.
 export function findBatchBlockProblems(text) {
   const scanner = new BlockScanner();
   const lines = text.split(/\r\n|\n|\r/);

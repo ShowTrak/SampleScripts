@@ -484,6 +484,40 @@ describe('batch files', () => {
     assert.deepEqual(problemsOf({ 'AppRestart/windows.bat': broken.replace('elevation)', 'elevation^)') }), []);
   });
 
+  test('timeout, which cannot wait without a keyboard', () => {
+    const waits = '@echo off\r\ntaskkill /f /im app.exe >nul\r\ntimeout /t 1 >nul\r\necho Stopped.\r\n';
+    assert.deepEqual(problemsOf({ 'AppRestart/windows.bat': waits }), [
+      'AppRestart/windows.bat: line 3: "timeout" does not wait in a script that ShowTrak runs: without a keyboard it gives up at once with an error; wait with ping instead, one ping more than the seconds ("ping -n 6 127.0.0.1 >nul" waits 5 seconds)',
+    ]);
+    assert.deepEqual(problemsOf({ 'AppRestart/windows.bat': waits.replace('timeout /t 1', 'ping -n 2 127.0.0.1') }), []);
+  });
+
+  // Only timeout as the command itself counts, wherever a command may start.
+  for (const [line, found] of [
+    ['timeout /t 1 >nul', true],
+    ['@timeout /t 5 /nobreak', true],
+    ['TIMEOUT.EXE /T 5', true],
+    ['timeout/t 5', true],
+    ['call timeout /t 1', true],
+    ['if exist stop.txt timeout /t 1', true],
+    ['if 1==1 (timeout /t 1)', true],
+    ['for /l %%I in (1,1,3) do timeout /t 1 >nul', true],
+    ['echo ready & timeout /t 2', true],
+    ['ver >nul || timeout /t 2', true],
+    ['ping -n 2 127.0.0.1 >nul', false],
+    ['echo timeout /t 1', false],
+    ['rem timeout /t 1', false],
+    [':: timeout /t 1', false],
+    ['set "timeout=5"', false],
+    ['set timeout=5', false],
+    ['curl --connect-timeout 5 https://example.com', false],
+    ['timeouts.exe /t 1', false],
+  ]) {
+    test(`timeout ${found ? 'is' : 'is not'} reported in: ${line}`, () => {
+      assert.equal(findBatchBlockProblems(line).filter((problem) => problem.message.startsWith('"timeout"')).length, found ? 1 : 0);
+    });
+  }
+
   for (const [did, lines, script] of BATCH_CASES) {
     test(`cmd.exe ${did}: ${script.join(' / ')}`, () => {
       assert.deepEqual(findBatchBlockProblems(script.join('\r\n')).map((problem) => problem.line), lines);
