@@ -10,7 +10,7 @@ sc query "%SERVICE_NAME%" >nul 2>nul || (
 
 net stop "%SERVICE_NAME%" /y
 if errorlevel 1 (
-  echo Failed to stop %SERVICE_NAME% (may require elevation).
+  echo Failed to stop %SERVICE_NAME% (may require elevation^).
   exit /b 1
 )
 

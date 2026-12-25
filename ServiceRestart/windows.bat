@@ -18,7 +18,7 @@ for /l %%I in (1,1,10) do (
 :stopped
 net start "%SERVICE_NAME%"
 if errorlevel 1 (
-  echo Failed to start %SERVICE_NAME% (may require elevation).
+  echo Failed to start %SERVICE_NAME% (may require elevation^).
   exit /b 1
 )
 

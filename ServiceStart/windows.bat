@@ -15,7 +15,7 @@ sc query "%SERVICE_NAME%" | findstr /i "RUNNING" >nul && (
 
 net start "%SERVICE_NAME%"
 if errorlevel 1 (
-  echo Failed to start %SERVICE_NAME% (may require elevation).
+  echo Failed to start %SERVICE_NAME% (may require elevation^).
   exit /b 1
 )
 
