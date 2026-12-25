@@ -45,6 +45,16 @@ const scratchFolder = () => {
   return folder;
 };
 
+// Starts the validator as a program. On GitHub Actions it writes its problems
+// in another form and adds to the summary page of the run, so both variables
+// are taken away unless the test sets them: the tests must behave the same
+// everywhere, and must not write into the summary of the run they are part of.
+const runValidator = (args, env = {}) => {
+  const clean = { ...process.env, ...env };
+  for (const name of ['GITHUB_ACTIONS', 'GITHUB_STEP_SUMMARY']) if (!(name in env)) delete clean[name];
+  return spawnSync(process.execPath, [VALIDATOR, ...args], { encoding: 'utf8', env: clean });
+};
+
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
 const config = (changes = {}) => ({
   Name: 'Restart Application',
@@ -386,7 +396,7 @@ describe('shell scripts', () => {
     const bash = process.env.PATH.split(path.delimiter).map((folder) => path.join(folder, 'bash')).find((file) => fs.existsSync(file));
     fs.symlinkSync(bash, path.join(only, 'bash'));
     const root = repository({ 'AppRestart/linux.sh': UNCLOSED });
-    const result = spawnSync(process.execPath, [VALIDATOR, '--root', root], { encoding: 'utf8', env: { ...process.env, PATH: only } });
+    const result = runValidator(['--root', root], { PATH: only });
     assert.equal(result.status, 1, result.stdout + result.stderr);
     assert.match(result.stdout, /^AppRestart\/linux\.sh: line 4: bash run as sh \(the \/bin\/sh of macOS\) cannot read it: syntax error: unexpected end of file$/m);
     assert.match(result.stdout, /^skipped: dash is not installed, so 4 shell scripts were not checked with it$/m);
@@ -697,13 +707,13 @@ describe('a commit is checked byte for byte', { skip: without('git') }, () => {
 
   test('the command line names the commit it checked', () => {
     const root = committed();
-    const result = spawnSync(process.execPath, [VALIDATOR, '--root', root, '--commit', 'HEAD'], { encoding: 'utf8' });
+    const result = runValidator(['--root', root, '--commit', 'HEAD']);
     assert.equal(result.status, 0, result.stdout + result.stderr);
     assert.match(result.stdout, /Checked 2 sample scripts in commit [0-9a-f]{7}: no problems\.\n$/);
   });
 
   test('a revision that does not exist', () => {
-    const result = spawnSync(process.execPath, [VALIDATOR, '--root', committed(), '--commit', 'no-such-branch'], { encoding: 'utf8' });
+    const result = runValidator(['--root', committed(), '--commit', 'no-such-branch']);
     assert.equal(result.status, 2);
     assert.match(result.stderr, /^validate: cannot find the commit "no-such-branch" in .+ \(git rev-parse failed: .+\)\n$/);
     assert.equal(result.stdout, '');
@@ -711,11 +721,7 @@ describe('a commit is checked byte for byte', { skip: without('git') }, () => {
 });
 
 describe('the command line', () => {
-  const run = (args, env = {}) => {
-    const clean = { ...process.env, ...env };
-    for (const name of ['GITHUB_ACTIONS', 'GITHUB_STEP_SUMMARY']) if (!(name in env)) delete clean[name];
-    return spawnSync(process.execPath, [VALIDATOR, ...args], { encoding: 'utf8', env: clean });
-  };
+  const run = runValidator;
   const broken = () =>
     repository({
       'AppRestart/windows.bat': BATCH.replace(/\r\n/g, '\n'),
