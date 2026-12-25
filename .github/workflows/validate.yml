@@ -1,0 +1,63 @@
+name: Validate
+
+# Every ShowTrak Server downloads this repository from main and offers the
+# scripts to its users, so a mistake pushed here reaches show machines within
+# hours. This checks every push and pull request with
+# .github/scripts/validate.mjs, which explains each rule.
+#
+# Nothing in here is seen by a Server: Servers only read top-level folders that
+# hold a Script.json, and .github must never hold one.
+
+on:
+  push:
+    # Dependabot's branches are checked by their pull request.
+    branches-ignore: ['dependabot/**']
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  # One run per branch or pull request: a newer push replaces the older run.
+  # Every run checks the whole repository, so the newest run is the one that
+  # counts.
+  group: validate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Sample scripts
+    # A fixed release, not ubuntu-latest: its /bin/sh is the dash that most
+    # Linux machines in use still have, and newer releases of dash accept more.
+    # bash, dash, shellcheck and pwsh all come with the image.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Show the programs used
+        run: |
+          node --version
+          git --version
+          bash --version | head -n 1
+          dpkg-query --show dash
+          shellcheck --version | sed -n 2p
+          pwsh -NoLogo -NoProfile -Command '"PowerShell " + $PSVersionTable.PSVersion'
+
+      - name: Test the validator
+        run: node --test .github/scripts/validate.test.mjs
+
+      # The commit, not the files on disk: git can change line endings when it
+      # writes files out, and a Server downloads the committed bytes.
+      - name: Validate the sample scripts
+        if: ${{ !cancelled() }}
+        run: node .github/scripts/validate.mjs --commit HEAD --require-tools
