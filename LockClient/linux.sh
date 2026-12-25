@@ -1,5 +1,5 @@
-#!/usr/bin/env bash
-set -euo pipefail
+#!/bin/sh
+set -eu
 
 echo "Locking session..."
 if command -v loginctl >/dev/null 2>&1; then

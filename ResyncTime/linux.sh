@@ -1,5 +1,5 @@
-#!/usr/bin/env bash
-set -euo pipefail
+#!/bin/sh
+set -eu
 
 echo "Resyncing system time..."
 if command -v timedatectl >/dev/null 2>&1; then

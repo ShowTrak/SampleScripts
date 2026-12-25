@@ -1,5 +1,5 @@
-#!/usr/bin/env bash
-set -euo pipefail
+#!/bin/sh
+set -eu
 
 URL="https://example.com"
 echo "Opening $URL in the default browser..."

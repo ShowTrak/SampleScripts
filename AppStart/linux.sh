@@ -1,9 +1,9 @@
-#!/usr/bin/env bash
-set -euo pipefail
+#!/bin/sh
+set -eu
 
 APP_PATH="/usr/bin/gedit"
 
-if [[ ! -x "$APP_PATH" ]]; then
+if [ ! -x "$APP_PATH" ]; then
   echo "Application not found or not executable: $APP_PATH"
   exit 1
 fi

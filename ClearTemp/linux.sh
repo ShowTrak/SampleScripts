@@ -1,8 +1,8 @@
-#!/usr/bin/env bash
-set -euo pipefail
+#!/bin/sh
+set -eu
 
 TEMP_DIR="${TMPDIR:-/tmp}"
-if [[ ! -d "$TEMP_DIR" ]]; then
+if [ ! -d "$TEMP_DIR" ]; then
   echo "Temp directory does not exist: $TEMP_DIR"
   exit 1
 fi

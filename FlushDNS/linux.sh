@@ -1,5 +1,5 @@
-#!/usr/bin/env bash
-set -euo pipefail
+#!/bin/sh
+set -eu
 
 echo "Flushing DNS cache..."
 if command -v resolvectl >/dev/null 2>&1; then

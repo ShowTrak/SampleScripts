@@ -1,9 +1,9 @@
-#!/usr/bin/env bash
-set -euo pipefail
+#!/bin/sh
+set -eu
 
 echo "Pinging 8.8.8.8 to verify connectivity..."
 ping -c 3 8.8.8.8 >/dev/null
-if [[ $? -ne 0 ]]; then
+if [ $? -ne 0 ]; then
   echo "Internet connectivity check failed."
   exit 1
 fi

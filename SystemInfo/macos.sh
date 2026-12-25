@@ -1,5 +1,5 @@
-#!/usr/bin/env bash
-set -euo pipefail
+#!/bin/sh
+set -eu
 
 HOST_NAME="$(scutil --get LocalHostName 2>/dev/null || hostname)"
 OUT="/tmp/systeminfo_${HOST_NAME}.txt"
