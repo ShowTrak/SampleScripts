@@ -12,15 +12,23 @@ import { decodeUtf8, describe, lineOf, startsWithBom } from './text.mjs';
 // "set -o pipefail", written any of the usual ways, at the start of a command.
 const SETS_PIPEFAIL = /(^|[;&|({]|\b(then|do|else)\b)\s*set\s[^#;&|]*\bpipefail\b/;
 
-// The checks that need nothing but the bytes. Returns [{ line, message }].
+// The checks that need nothing but the bytes. Returns [{ line, message }]. A
+// problem marked `unreadable` means the file is not plain text with LF line
+// endings: it is reported once and not handed to bash, dash and shellcheck,
+// which would only say the same thing again for every line.
 export function checkShellFile(bytes) {
   const problems = [];
   if (startsWithBom(bytes)) {
-    problems.push({ message: 'starts with a byte-order mark; /bin/sh would try to run it as a command' });
+    problems.push({
+      unreadable: true,
+      message: 'starts with a byte-order mark; /bin/sh would try to run it as a command',
+    });
   }
-  if (bytes.includes(0)) return [...problems, { message: 'is not a text file (it holds NUL bytes)' }];
+  if (bytes.includes(0)) {
+    return [...problems, { unreadable: true, message: 'is not a text file (it holds NUL bytes)' }];
+  }
   const text = decodeUtf8(bytes);
-  if (text === null) return [...problems, { message: 'is not valid UTF-8 text' }];
+  if (text === null) return [...problems, { unreadable: true, message: 'is not valid UTF-8 text' }];
 
   // A CR at the end of a line becomes part of the command: "set -eu\r" is an
   // unknown option and "fi\r" is not "fi".
@@ -28,6 +36,7 @@ export function checkShellFile(bytes) {
   if (firstCr !== -1) {
     const count = text.split('\r').length - 1;
     problems.push({
+      unreadable: true,
       line: lineOf(text, firstCr),
       message: `has Windows line endings (CR) on ${count} ${count === 1 ? 'line' : 'lines'}; /bin/sh needs LF only`,
     });
@@ -58,40 +67,55 @@ export function checkShellFile(bytes) {
   return problems;
 }
 
-// Asks bash, dash and shellcheck to read the files. Nothing is run.
+// The shells that read each file without running it ("-n"), strictest first.
+// bash is asked the way macOS asks it: as sh. It is a much newer bash than the
+// 3.2 of macOS, so this is a second opinion, not a guarantee.
+const SHELLS = [
+  { program: 'dash', args: ['-n'], name: 'dash (the /bin/sh of Debian and Ubuntu)', error: /: (\d+): (.*)$/ },
+  { program: 'bash', args: ['--posix', '-n'], name: 'bash run as sh (the /bin/sh of macOS)', error: /: line (\d+): (.*)$/ },
+];
+
+// Asks one shell to read the files. Returns the files it could read, so that
+// a file with a syntax error is reported once, by the first shell that meets it.
+function readWithShell(shell, files, what, programs) {
+  const readable = [];
+  for (const [index, file] of files.entries()) {
+    const result = programs.run(shell.program, [...shell.args, file.path]);
+    const unusable = programs.missing(shell.program, result, what) || Boolean(result.error);
+    if (unusable) {
+      if (result.error?.code !== 'ENOENT') programs.failed(shell.program, result);
+      return [...readable, ...files.slice(index)];
+    }
+    if (result.status === 0) {
+      readable.push(file);
+      continue;
+    }
+    const match = shell.error.exec(result.stderr.split('\n')[0] ?? '');
+    if (match) programs.report(file.path, Number(match[1]), `${shell.name} cannot read it: ${match[2]}`);
+    else programs.report(file.path, undefined, `${shell.name} cannot read it: ${result.stderr.trim()}`);
+  }
+  return readable;
+}
+
+// Asks dash, bash and shellcheck to read the files. Nothing is run.
 // `files` is a list of { path }, already copied to where `programs.run` works.
 export function checkShellFilesWithPrograms(files, programs) {
   if (files.length === 0) return;
   const what = `${files.length} shell ${files.length === 1 ? 'script was' : 'scripts were'}`;
-
-  // "-n" makes a shell read a file without running it.
-  for (const [program, name, pattern] of [
-    ['bash', 'bash', /: line (\d+): (.*)$/],
-    ['dash', 'dash (the /bin/sh of Debian and Ubuntu)', /: (\d+): (.*)$/],
-  ]) {
-    for (const file of files) {
-      const result = programs.run(program, ['-n', file.path]);
-      if (programs.missing(program, result, what)) break;
-      if (result.error) {
-        programs.failed(program, result);
-        break;
-      }
-      if (result.status === 0) continue;
-      const match = pattern.exec(result.stderr.split('\n')[0] ?? '');
-      if (match) programs.report(file.path, Number(match[1]), `${name} cannot read it: ${match[2]}`);
-      else programs.report(file.path, undefined, `${name} cannot read it: ${result.stderr.trim()}`);
-    }
-  }
+  let readable = files;
+  for (const shell of SHELLS) readable = readWithShell(shell, readable, what, programs);
 
   // shellcheck, told that the shell is dash and asked for errors only: it then
   // reports what dash cannot do at all, such as [[ ]]. dash itself only
   // complains about that when the line runs, and then carries on as if the
-  // test had failed.
+  // test had failed. Files with a syntax error are left out: shellcheck would
+  // report the same error in several more lines.
+  if (readable.length === 0) return;
   const result = programs.run('shellcheck', [
     '--shell=dash',
     '--severity=error',
     '--format=json1',
-    ...files.map((file) => file.path),
+    ...readable.map((file) => file.path),
   ]);
   if (programs.missing('shellcheck', result, what)) return;
   let comments = null;

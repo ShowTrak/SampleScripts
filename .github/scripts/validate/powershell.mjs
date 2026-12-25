@@ -5,12 +5,13 @@
 
 import { decodeUtf8, startsWithBom } from './text.mjs';
 
-// The checks that need nothing but the bytes. Returns [{ line, message }].
+// The checks that need nothing but the bytes. Returns [{ line, message }]. A
+// problem marked `unreadable` is reported once: the file is not handed to pwsh.
 export function checkPowerShellFile(bytes) {
   if (bytes.includes(0)) {
-    return [{ message: 'is not UTF-8 text (it holds NUL bytes); save it as UTF-8' }];
+    return [{ unreadable: true, message: 'is not UTF-8 text (it holds NUL bytes); save it as UTF-8' }];
   }
-  if (decodeUtf8(bytes) === null) return [{ message: 'is not valid UTF-8 text' }];
+  if (decodeUtf8(bytes) === null) return [{ unreadable: true, message: 'is not valid UTF-8 text' }];
   // Windows PowerShell 5.1 reads a file without a byte-order mark in the
   // machine's own code page, so "é" saved as UTF-8 prints as "Ã©".
   if (!startsWithBom(bytes) && bytes.some((byte) => byte > 0x7e)) {

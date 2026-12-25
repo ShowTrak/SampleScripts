@@ -194,7 +194,8 @@ function namedFiles(folder, platforms, entries, { files, spelling }, report) {
 }
 
 // One script folder. Returns its name and the script files to hand to the
-// outside programs: { name, files: [{ path, kind, bytes }] }.
+// outside programs: { name, files: [{ path, kind, bytes }] }. A file that is
+// not even plain text has been reported and is left out.
 function checkScriptFolder(folder, entries, report) {
   if (!FOLDER_NAME.test(folder)) {
     report(folder, undefined, 'a script folder name may only use letters, digits, dash and underscore (64 at most)');
@@ -218,8 +219,9 @@ function checkScriptFolder(folder, entries, report) {
   for (const [fileName, kind] of named) {
     if (!kind) continue;
     const bytes = found.files.get(fileName).read();
-    for (const problem of BYTE_CHECKS[kind](bytes)) report(`${folder}/${fileName}`, problem.line, problem.message);
-    files.push({ path: `${folder}/${fileName}`, kind, bytes });
+    const problems = BYTE_CHECKS[kind](bytes);
+    for (const problem of problems) report(`${folder}/${fileName}`, problem.line, problem.message);
+    if (!problems.some((problem) => problem.unreadable)) files.push({ path: `${folder}/${fileName}`, kind, bytes });
   }
   return { name, files };
 }

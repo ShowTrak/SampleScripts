@@ -216,7 +216,7 @@ describe('Script.json', () => {
   });
 
   test('a byte-order mark', () => {
-    const lines = problemsOf({ 'AppRestart/Script.json': `﻿${json(config())}` });
+    const lines = problemsOf({ 'AppRestart/Script.json': `\uFEFF${json(config())}` });
     assert.equal(lines.length, 1);
     assertReports(lines, 'AppRestart/Script.json', /starts with a byte-order mark, which is not valid JSON/);
   });
@@ -319,9 +319,18 @@ describe('Script.json', () => {
 });
 
 describe('shell scripts', () => {
+  // One line, although dash, bash and shellcheck would each complain about
+  // every line of such a file.
   test('Windows line endings', () => {
-    const lines = problemsOf({ 'AppRestart/linux.sh': SHELL.replace(/\n/g, '\r\n') });
-    assertReports(lines, 'AppRestart/linux.sh', /line 1: has Windows line endings \(CR\) on 4 lines; \/bin\/sh needs LF only$/);
+    assert.deepEqual(problemsOf({ 'AppRestart/linux.sh': SHELL.replace(/\n/g, '\r\n') }), [
+      'AppRestart/linux.sh: line 1: has Windows line endings (CR) on 4 lines; /bin/sh needs LF only',
+    ]);
+  });
+
+  test('one stray CR', () => {
+    assert.deepEqual(problemsOf({ 'AppRestart/linux.sh': SHELL.replace('set -eu\n', 'set -eu\r\n') }), [
+      'AppRestart/linux.sh: line 2: has Windows line endings (CR) on 1 line; /bin/sh needs LF only',
+    ]);
   });
 
   for (const first of ['#!/usr/bin/env bash', '#!/bin/bash', '#!/bin/sh -e', '#! /bin/sh', 'set -eu']) {
@@ -351,14 +360,43 @@ describe('shell scripts', () => {
   });
 
   test('a byte-order mark', () => {
-    const lines = problemsOf({ 'AppRestart/linux.sh': `﻿${SHELL}` });
-    assertReports(lines, 'AppRestart/linux.sh', /starts with a byte-order mark; \/bin\/sh would try to run it as a command/);
+    assert.deepEqual(problemsOf({ 'AppRestart/linux.sh': `\uFEFF${SHELL}` }), [
+      'AppRestart/linux.sh: starts with a byte-order mark; /bin/sh would try to run it as a command',
+    ]);
   });
 
-  test('a syntax error, found by bash and by dash', { skip: without('bash', 'dash') }, () => {
-    const lines = problemsOf({ 'AppRestart/linux.sh': '#!/bin/sh\nif true; then\n  echo "never closed"\n' });
-    assertReports(lines, 'AppRestart/linux.sh', /bash cannot read it: /);
-    assertReports(lines, 'AppRestart/linux.sh', /dash \(the \/bin\/sh of Debian and Ubuntu\) cannot read it: /);
+  test('UTF-16', () => {
+    assert.deepEqual(problemsOf({ 'AppRestart/linux.sh': Buffer.from(`\uFEFF${SHELL}`, 'utf16le') }), [
+      'AppRestart/linux.sh: is not a text file (it holds NUL bytes)',
+    ]);
+  });
+
+  const UNCLOSED = '#!/bin/sh\nif true; then\n  echo "never closed"\n';
+
+  // dash, bash and shellcheck would all report it; the first one is enough.
+  test('a syntax error is reported once', { skip: without('bash', 'dash', 'shellcheck') }, () => {
+    const lines = problemsOf({ 'AppRestart/linux.sh': UNCLOSED });
+    assert.equal(lines.length, 1, lines.join('\n'));
+    assertReports(lines, 'AppRestart/linux.sh', /line 4: dash \(the \/bin\/sh of Debian and Ubuntu\) cannot read it: .*end of file unexpected/);
+  });
+
+  test('a syntax error on a machine without dash', { skip: without('bash') }, () => {
+    // A PATH that holds bash and nothing else.
+    const only = scratchFolder();
+    const bash = process.env.PATH.split(path.delimiter).map((folder) => path.join(folder, 'bash')).find((file) => fs.existsSync(file));
+    fs.symlinkSync(bash, path.join(only, 'bash'));
+    const root = repository({ 'AppRestart/linux.sh': UNCLOSED });
+    const result = spawnSync(process.execPath, [VALIDATOR, '--root', root], { encoding: 'utf8', env: { ...process.env, PATH: only } });
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.match(result.stdout, /^AppRestart\/linux\.sh: line 4: bash run as sh \(the \/bin\/sh of macOS\) cannot read it: syntax error: unexpected end of file$/m);
+    assert.match(result.stdout, /^skipped: dash is not installed, so 4 shell scripts were not checked with it$/m);
+  });
+
+  // "select" is an ordinary word to dash and a reserved one to bash.
+  test('a script that dash reads and bash does not', { skip: without('bash', 'dash') }, () => {
+    const lines = problemsOf({ 'AppRestart/macos.sh': '#!/bin/sh\nset -eu\nselect() {\n  echo "chosen"\n}\nselect\n' });
+    assert.equal(lines.length, 1, lines.join('\n'));
+    assertReports(lines, 'AppRestart/macos.sh', /line 3: bash run as sh \(the \/bin\/sh of macOS\) cannot read it: /);
   });
 
   test('[[ ]], which dash does not have, found by shellcheck', { skip: without('shellcheck') }, () => {
@@ -375,6 +413,7 @@ describe('shell scripts', () => {
 
   test('a bash array, which dash cannot read at all', { skip: without('dash') }, () => {
     const lines = problemsOf({ 'AppRestart/linux.sh': '#!/bin/sh\nset -eu\nitems=(one two)\necho "${items[0]}"\n' });
+    assert.equal(lines.length, 1, lines.join('\n'));
     assertReports(lines, 'AppRestart/linux.sh', /line 3: dash \(the \/bin\/sh of Debian and Ubuntu\) cannot read it: /);
   });
 });
@@ -486,19 +525,19 @@ describe('batch files', () => {
   });
 
   test('a character outside ASCII', () => {
-    const lines = problemsOf({ 'AppRestart/windows.bat': Buffer.from('@echo off\r\necho café\r\n', 'utf8') });
+    const lines = problemsOf({ 'AppRestart/windows.bat': Buffer.from('@echo off\r\necho caf\u00e9\r\n', 'utf8') });
     assert.equal(lines.length, 1);
     assertReports(lines, 'AppRestart/windows.bat', /line 2: holds a character outside plain ASCII/);
   });
 
   test('a byte-order mark', () => {
-    const lines = problemsOf({ 'AppRestart/windows.bat': `﻿${BATCH}` });
+    const lines = problemsOf({ 'AppRestart/windows.bat': `\uFEFF${BATCH}` });
     assert.equal(lines.length, 1);
     assertReports(lines, 'AppRestart/windows.bat', /starts with a byte-order mark; cmd\.exe would read it as part of the first command/);
   });
 
   test('UTF-16', () => {
-    const lines = problemsOf({ 'AppRestart/windows.bat': Buffer.from(`﻿${BATCH}`, 'utf16le') });
+    const lines = problemsOf({ 'AppRestart/windows.bat': Buffer.from(`\uFEFF${BATCH}`, 'utf16le') });
     assert.equal(lines.length, 1);
     assertReports(lines, 'AppRestart/windows.bat', /is not plain text/);
   });
@@ -559,17 +598,17 @@ describe('PowerShell scripts', () => {
   }
 
   test('characters outside ASCII without a byte-order mark', () => {
-    const lines = problemsOf(withScript(Buffer.from('Write-Output "café"\n', 'utf8')));
+    const lines = problemsOf(withScript(Buffer.from('Write-Output "caf\u00e9"\n', 'utf8')));
     assert.equal(lines.length, 1);
     assertReports(lines, 'AppRestart/windows.ps1', /holds characters outside plain ASCII but no UTF-8 byte-order mark/);
   });
 
   test('characters outside ASCII with a byte-order mark', () => {
-    assert.deepEqual(problemsOf(withScript(Buffer.from('﻿Write-Output "café"\n', 'utf8'))), []);
+    assert.deepEqual(problemsOf(withScript(Buffer.from('\uFEFFWrite-Output "caf\u00e9"\n', 'utf8'))), []);
   });
 
   test('UTF-16', () => {
-    const lines = problemsOf(withScript(Buffer.from('﻿Write-Output "x"\r\n', 'utf16le')));
+    const lines = problemsOf(withScript(Buffer.from('\uFEFFWrite-Output "x"\r\n', 'utf16le')));
     assert.equal(lines.length, 1);
     assertReports(lines, 'AppRestart/windows.ps1', /is not UTF-8 text/);
   });
@@ -608,6 +647,20 @@ describe('a commit is checked byte for byte', { skip: without('git') }, () => {
 
   test('a rule that keeps git from changing line endings', () => {
     const root = committed({ '.gitattributes': '*.bat -text\n*.sh text eol=lf\n' });
+    assert.deepEqual(linesOf(root, { commit: 'HEAD' }), []);
+  });
+
+  const CRLF_SHELL = SHELL.replace(/\n/g, '\r\n');
+  const CRLF_REPORT = 'AppRestart/linux.sh: line 1: has Windows line endings (CR) on 4 lines; /bin/sh needs LF only';
+
+  test('a shell script committed with Windows line endings', () => {
+    const root = committed({ 'AppRestart/linux.sh': CRLF_SHELL });
+    assert.deepEqual(linesOf(root, { commit: 'HEAD' }), [CRLF_REPORT]);
+  });
+
+  test('with "*.sh text eol=lf" git stores LF, so only the file on disk is wrong', () => {
+    const root = committed({ '.gitattributes': '*.sh text eol=lf\n', 'AppRestart/linux.sh': CRLF_SHELL });
+    assert.deepEqual(linesOf(root), [CRLF_REPORT]);
     assert.deepEqual(linesOf(root, { commit: 'HEAD' }), []);
   });
 
